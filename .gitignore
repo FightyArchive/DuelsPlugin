@@ -1,0 +1,8 @@
+/lib/
+/target/
+*.jar
+*.log
+*.db
+.idea/
+*.iml
+.env
