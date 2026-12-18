@@ -12,7 +12,7 @@ Run `mvn package` from the repository root. This runs the queue and clan integra
 
 1. Stop Paper. Put `Duels.jar` in `plugins/`. Remove any older standalone Duels JAR. Avoid running another plugin that registers the same duel or team commands.
 2. Optionally install ClanSystem 1.0.1. Start Paper and check the log for the selected team provider. Set `use-clansystem: false` in `plugins/Duels/config.yml` to use built-in teams even when ClanSystem is installed.
-3. Give arena staff the permission `schiggy.duel.setup`. Run `/area wand`, select two opposite corners including the full height and run `/area save`.
+3. Give arena staff the permission `duel.setup`. Run `/area wand`, select two opposite corners including the full height and run `/area save`.
 4. Stand at each starting point inside the arena and run `/duel setspawn 1` and `/duel setspawn 2`.
 5. Test with two players in Survival. Both can click **1v1 Solo** in `/duel`. Players use their own gear. One match can run at a time.
 

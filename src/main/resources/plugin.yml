@@ -1,5 +1,5 @@
 name: Duels
-version: '1.7.0'
+version: '1.7.1'
 main: de.fightyfinn.duels.Arena
 api-version: '1.21.11'
 author: FightyFinn
@@ -7,7 +7,7 @@ softdepend: [ClanSystem]
 commands:
   area:
     description: Select and save the duel arena bounds
-    permission: schiggy.duel.setup
+    permission: duel.setup
   teamchat:
     description: Send a message to your team
     aliases: [tc]
@@ -17,6 +17,6 @@ commands:
   duel:
     description: Open the ranked duel menu, challenges and leaderboards
 permissions:
-  schiggy.duel.setup:
+  duel.setup:
     default: op
 

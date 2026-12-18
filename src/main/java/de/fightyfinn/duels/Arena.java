@@ -89,7 +89,7 @@ public final class Arena extends org.bukkit.plugin.java.JavaPlugin implements Li
     }
     private NamespacedKey wandKey(){return new NamespacedKey(this,"arena_wand");}
     private void area(Player p,String action){
-        require(p.hasPermission("schiggy.duel.setup"),"No permission.");
+        require(p.hasPermission("duel.setup"),"No permission.");
         switch(action){
             case "wand" -> {
                 var wand=ItemBuilder.of(Material.BLAZE_ROD).name("<aqua>Arena selector")
@@ -123,7 +123,7 @@ public final class Arena extends org.bukkit.plugin.java.JavaPlugin implements Li
         if(e.getHand()!=EquipmentSlot.HAND || e.getClickedBlock()==null || e.getItem()==null ||
             e.getItem().getType()!=Material.BLAZE_ROD || !e.getItem().getItemMeta().getPersistentDataContainer().has(wandKey(),org.bukkit.persistence.PersistentDataType.BYTE))return;
         e.setCancelled(true);Player p=e.getPlayer();
-        if(!p.hasPermission("schiggy.duel.setup")||sides.containsKey(p.getUniqueId()))return;
+        if(!p.hasPermission("duel.setup")||sides.containsKey(p.getUniqueId()))return;
         int n=e.getAction().isLeftClick()?0:1;
         var loc=e.getClickedBlock().getLocation();
         selection.computeIfAbsent(p.getUniqueId(),k->new Location[2])[n]=loc;
@@ -490,7 +490,7 @@ public final class Arena extends org.bukkit.plugin.java.JavaPlugin implements Li
             p.sendMessage("Ready for your captain to enter a team duel.");return;
         }
         if(action.equals("setspawn")){
-            require(p.hasPermission("schiggy.duel.setup")&&List.of("1","2").contains(arg),"Staff: /duel setspawn <1|2>");
+            require(p.hasPermission("duel.setup")&&List.of("1","2").contains(arg),"Staff: /duel setspawn <1|2>");
             require(sides.isEmpty()&&(bounds==null||bounds.contains(p.getLocation())),"Set this spawn inside the empty arena.");
             getConfig().set("spawn"+arg,p.getLocation());saveConfig();p.sendMessage("Arena spawn saved.");return;
         }
