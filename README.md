@@ -2,6 +2,8 @@
 
 Ranked solo and team duels for Paper 1.21.11 and Java 21. Created by FightyFinn.
 
+[**Download Duels.jar (1.7.1)**](https://github.com/FightyArchive/DuelsPlugin/raw/refs/heads/main/downloads/Duels.jar) · Paper 1.21.11 · Java 21
+
 ## Build
 
 Use JDK 21 or newer and Maven 3.9 or newer. Download [HanneZHD ClanSystem 1.0.1](https://www.hannezhd.de/plugin.html?id=clansystem) and place the original file at `lib/ClanSystem-1.0.1.jar`. Maven needs it to compile and test the optional integration. Git ignores the file.
