@@ -6,3 +6,5 @@ match-minutes: 10
 home-delay: 3
 
 use-clansystem: true
+# Auto priority: SKTeam, ClanSystem, built-in teams.
+use-skteam: true

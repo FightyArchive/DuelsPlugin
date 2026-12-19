@@ -26,18 +26,18 @@ public final class Arena extends org.bukkit.plugin.java.JavaPlugin implements Li
     private final Set<UUID> eliminated=new HashSet<>();
     private final String[] ratingKeys=new String[2];
     private long deadline;
-    private ClanHook clans;
+    private TeamProvider provider;
     private record Ready(String group,long until){}
     private final Map<UUID,Ready> readyUntil=new HashMap<>();
     private boolean ready(UUID id){
         Ready state=readyUntil.get(id);
         return state!=null&&state.until()>System.currentTimeMillis()&&state.group().equals(team(id));
     }
-    private String groupName(String id){return clans==null?id:clans.name(id);}
-    private String groupMode(){return clans==null?"team":"clan";}
+    private String groupName(String id){return provider==null?id:provider.name(id);}
+    private String groupMode(){return provider==null?"team":provider.namespace();}
     private Set<UUID> lineup(Player leader){
         String group=team(leader.getUniqueId());
-        if(clans==null)return roster(group);
+        if(provider==null)return roster(group);
         Set<UUID> result=new LinkedHashSet<>();
         result.add(leader.getUniqueId());
         for(UUID id:roster(group)){
@@ -45,24 +45,24 @@ public final class Arena extends org.bukkit.plugin.java.JavaPlugin implements Li
         }
         return result;
     }
-    private void clanMenu(Player p,String group){
-        var gui=new SchiggyGui(Component.text("Clan duels"),3);
+    private void providerMenu(Player p,String group){
+        var gui=new SchiggyGui(Component.text("Team duels"),3);
         List<String> info=new ArrayList<>();
         if(group!=null){
-            info.add("<gold>"+rating("elo.clan."+group)+" Elo");
+            info.add("<gold>"+rating("elo."+groupMode()+"."+group)+" Elo");
             for(UUID member:roster(group)){
                 Player online=Bukkit.getPlayer(member);
                 if(online==null||!p.canSee(online))continue;
-                if(info.size()>=15){info.add("<gray>More members in /clan");break;}
-                info.add((clans.captain(member,group)?"<gold>Owner  ":ready(member)?"<green>Ready  ":"<gray>Online  ")+online.getName());
+                if(info.size()>=15){info.add("<gray>More members in the team menu");break;}
+                info.add((provider.captain(member,group)?"<gold>Owner  ":ready(member)?"<green>Ready  ":"<gray>Online  ")+online.getName());
             }
         }
-        info.add("<yellow>Open ClanSystem");
-        button(gui,13,ItemBuilder.of(Material.WHITE_BANNER).name("<aqua>"+(group==null?"Join a clan":groupName(group))).lore(info).build(),p,()->{
-            p.closeInventory();p.performCommand("clansystem:clan");
+        info.add("<yellow>Open "+(groupMode().equals("skteam")?"SKTeam":"ClanSystem"));
+        button(gui,13,ItemBuilder.of(Material.WHITE_BANNER).name("<aqua>"+(group==null?"Join a team":groupName(group))).lore(info).build(),p,()->{
+            p.closeInventory();p.performCommand(provider.menuCommand());
         });
         if(group!=null){
-            if(captain(p,group))button(gui,15,ItemBuilder.of(Material.SHIELD).name("<gold>Challenge a clan").build(),p,()->opponents(p,true,0));
+            if(captain(p,group))button(gui,15,ItemBuilder.of(Material.SHIELD).name("<gold>Challenge a team").build(),p,()->opponents(p,true,0));
             else button(gui,15,ItemBuilder.of(Material.LIME_DYE).name("<green>Ready up").build(),p,()->{duels(p,"ready","");lobby(p);});
         }
         button(gui,11,ItemBuilder.of(Material.ARROW).name("<gray>Back").build(),p,()->lobby(p));
@@ -152,7 +152,7 @@ public final class Arena extends org.bukkit.plugin.java.JavaPlugin implements Li
         });
     }
     private void menu(Player p,String group){
-        if(clans!=null){clanMenu(p,group);return;}
+        if(provider!=null){providerMenu(p,group);return;}
         UUID id=p.getUniqueId();
         var gui=new SchiggyGui(Component.text(group==null?"Teams":"Team | "+group),group==null?3:6);
         if(group==null){
@@ -201,7 +201,11 @@ public final class Arena extends org.bukkit.plugin.java.JavaPlugin implements Li
         gui.open(p);
     }
     private void chat(Player p,String message){
-        if(clans!=null){p.performCommand("clansystem:clanchat "+message);return;}
+        if(provider!=null){
+            if(groupMode().equals("skteam"))p.sendMessage("Use /skteam:team chat to toggle team chat.");
+            else p.performCommand(provider.chatCommand()+" "+message);
+            return;
+        }
         String group=team(p.getUniqueId());
         require(group!=null,"Join a team first.");
         require(!message.isBlank(),"Use /tc <message>.");
@@ -212,9 +216,13 @@ public final class Arena extends org.bukkit.plugin.java.JavaPlugin implements Li
 
 
     public void onEnable(){
+        var sk=Bukkit.getPluginManager().getPlugin("SKTeam");
         var plugin=Bukkit.getPluginManager().getPlugin("ClanSystem");
-        if(plugin!=null&&plugin.isEnabled()&&getConfig().getBoolean("use-clansystem",true)){
-            clans=new ClanHook(plugin);
+        if(sk!=null&&sk.isEnabled()&&getConfig().getBoolean("use-skteam",true)){
+            provider=new SKTeamHook(sk);
+            getLogger().info("Using SKTeam for team duels.");
+        }else if(plugin!=null&&plugin.isEnabled()&&getConfig().getBoolean("use-clansystem",true)){
+            provider=new ClanHook(plugin);
             getLogger().info("Using HanneZHD ClanSystem for team duels.");
         }else getLogger().info("Using built-in teams.");
         Bukkit.getPluginManager().registerEvents(new GuiListener(),this);
@@ -232,10 +240,10 @@ public final class Arena extends org.bukkit.plugin.java.JavaPlugin implements Li
         },20,20);
     }
     private void save(){try{data.save(file);}catch(IOException e){getLogger().severe(e.toString());}}
-    private String team(UUID id){return clans!=null?clans.team(id):data.getString("members."+id);}
-    private boolean captain(Player p,String name){return clans!=null?clans.captain(p.getUniqueId(),name):name!=null && p.getUniqueId().toString().equals(data.getString("teams."+name+".captain"));}
+    private String team(UUID id){return provider!=null?provider.team(id):data.getString("members."+id);}
+    private boolean captain(Player p,String name){return provider!=null?provider.captain(p.getUniqueId(),name):name!=null && p.getUniqueId().toString().equals(data.getString("teams."+name+".captain"));}
     private Set<UUID> roster(String team){
-        if(clans!=null)return clans.members(team);
+        if(provider!=null)return provider.members(team);
         Set<UUID> ids=new LinkedHashSet<>();
         var section=data.getConfigurationSection("members");
         if(section!=null) for(String key:section.getKeys(false)) if(team.equals(section.getString(key))) ids.add(UUID.fromString(key));
@@ -247,6 +255,10 @@ public final class Arena extends org.bukkit.plugin.java.JavaPlugin implements Li
         String action=args.length==0?"help":args[0].toLowerCase(Locale.ROOT);
         String arg=args.length>1?args[1]:"";
         try{
+            if(command.getName().equals("team")&&groupMode().equals("skteam")){
+                p.performCommand(provider.menuCommand()+(args.length==0?"":" "+String.join(" ",args)));
+                return true;
+            }
             if(command.getName().equals("area"))area(p,action);
             else if(command.getName().equals("teamchat"))chat(p,String.join(" ",args));
             else if(command.getName().equals("team")&&action.equals("chat"))chat(p,String.join(" ",Arrays.copyOfRange(args,1,args.length)));
@@ -257,7 +269,7 @@ public final class Arena extends org.bukkit.plugin.java.JavaPlugin implements Li
     }
     private void require(boolean ok,String message){if(!ok) throw new IllegalArgumentException(message);}
     private void teams(Player p,String action,String arg){
-        if(clans!=null){menu(p,team(p.getUniqueId()));return;}
+        if(provider!=null){menu(p,team(p.getUniqueId()));return;}
         UUID id=p.getUniqueId();String group=team(id);
         require(!sides.containsKey(id),"Finish your match first.");
         switch(action){
@@ -403,7 +415,7 @@ public final class Arena extends org.bukkit.plugin.java.JavaPlugin implements Li
                     "<yellow>Review challenge").build(),p,()->review(p,request));
         }else button(gui,13,ItemBuilder.of(Material.BOOK).name("<gray>No challenges").lore("<yellow>Click to refresh").build(),p,()->lobby(p));
         button(gui,29,ItemBuilder.of(Material.GOLDEN_HELMET).name("<gold>Leaderboard").lore("<gray>Top 10 solo and team Elo").build(),p,()->rankings(p,false));
-        button(gui,31,ItemBuilder.of(Material.WHITE_BANNER).name(clans==null?"<aqua>My team":"<aqua>My clan").lore(clans==null?"<gray>Members, invites and team home":"<gray>Members and ready status").build(),p,()->menu(p,team(id)));
+        button(gui,31,ItemBuilder.of(Material.WHITE_BANNER).name(groupMode().equals("clan")?"<aqua>My clan":"<aqua>My team").lore(provider==null?"<gray>Members, invites and team home":"<gray>Members and ready status").build(),p,()->menu(p,team(id)));
         boolean ready=ready(id);
         button(gui,33,ItemBuilder.of(ready?Material.LIME_DYE:Material.GRAY_DYE).name(ready?"<green>Ready":"<yellow>Ready up")
             .lore("<gray>For team members","<yellow>"+(ready?"Click to cancel":"Click to join your captain")).build(),p,()->{
@@ -414,7 +426,7 @@ public final class Arena extends org.bukkit.plugin.java.JavaPlugin implements Li
         gui.open(p);
     }
     private void opponents(Player p,boolean teams,int page){
-        if(teams&&clans!=null&&!captain(p,team(p.getUniqueId()))){p.sendMessage("Only clan owners can challenge other clans. Members use /duel ready.");clanMenu(p,team(p.getUniqueId()));return;}
+        if(teams&&provider!=null&&!captain(p,team(p.getUniqueId()))){p.sendMessage("Only team leaders can challenge other teams. Members use /duel ready.");providerMenu(p,team(p.getUniqueId()));return;}
         var players=Bukkit.getOnlinePlayers().stream().filter(t->t!=p&&p.canSee(t)&&t.canSee(p)&&!t.isDead()
             &&t.getGameMode()==GameMode.SURVIVAL&&!sides.containsKey(t.getUniqueId())
             &&(!teams||captain(t,team(t.getUniqueId()))&&!Objects.equals(team(p.getUniqueId()),team(t.getUniqueId()))))

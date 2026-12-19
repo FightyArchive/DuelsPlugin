@@ -2,7 +2,7 @@
   <modelVersion>4.0.0</modelVersion>
   <groupId>de.fightyfinn</groupId>
   <artifactId>duels</artifactId>
-  <version>1.7.1</version>
+  <version>1.8.0</version>
   <properties>
     <maven.compiler.release>21</maven.compiler.release>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -26,6 +26,13 @@
       <version>1.0.1</version>
       <scope>system</scope>
       <systemPath>${project.basedir}/lib/ClanSystem-1.0.1.jar</systemPath>
+    </dependency>
+    <dependency>
+      <groupId>net.skstudios</groupId>
+      <artifactId>skteam</artifactId>
+      <version>1.1.7</version>
+      <scope>system</scope>
+      <systemPath>${project.basedir}/lib/SKTeam-1.1.7.jar</systemPath>
     </dependency>
     <dependency>
       <groupId>org.junit.jupiter</groupId>

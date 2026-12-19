@@ -1,9 +1,9 @@
 name: Duels
-version: '1.7.1'
+version: '1.8.0'
 main: de.fightyfinn.duels.Arena
 api-version: '1.21.11'
 author: FightyFinn
-softdepend: [ClanSystem]
+softdepend: [SKTeam, ClanSystem]
 commands:
   area:
     description: Select and save the duel arena bounds
