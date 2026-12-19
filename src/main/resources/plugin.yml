@@ -1,5 +1,5 @@
 name: Duels
-version: '1.8.0'
+version: '1.9.0'
 main: de.fightyfinn.duels.Arena
 api-version: '1.21.11'
 author: FightyFinn
@@ -8,12 +8,6 @@ commands:
   area:
     description: Select and save the duel arena bounds
     permission: duel.setup
-  teamchat:
-    description: Send a message to your team
-    aliases: [tc]
-  team:
-    aliases: [teams]
-    description: Create, invite, join or leave a team
   duel:
     description: Open the ranked duel menu, challenges and leaderboards
 permissions:

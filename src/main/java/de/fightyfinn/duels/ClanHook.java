@@ -8,7 +8,6 @@ import org.bukkit.plugin.Plugin;
 final class ClanHook implements TeamProvider {
     public String namespace(){return "clan";}
     public String menuCommand(){return "clansystem:clan";}
-    public String chatCommand(){return "clansystem:clanchat";}
     private final de.hannezhd.clanSystem.manager.ClanManager manager;
     private final java.util.function.BooleanSupplier enabled;
     ClanHook(Plugin source){

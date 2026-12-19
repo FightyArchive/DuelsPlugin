@@ -11,16 +11,12 @@ import org.bukkit.inventory.*;
 import org.bukkit.enchantments.Enchantment;
 
 import de.fightyfinn.duels.gui.*;
-import de.fightyfinn.duels.util.ChatPrompt;
-import de.fightyfinn.duels.util.WarmupTeleport;
 import net.kyori.adventure.text.Component;
 import java.io.*;
 import java.util.*;
 
 public final class Arena extends org.bukkit.plugin.java.JavaPlugin implements Listener {
-    record Invite(String team, long expires) {}
     record Challenge(UUID host, boolean teams, long expires,String from,String to) {}
-    private final Map<UUID,Invite> invites=new HashMap<>();
     private final Map<UUID,Challenge> challenges=new HashMap<>();
     private final Map<UUID,Integer> sides=new HashMap<>();
     private final Set<UUID> eliminated=new HashSet<>();
@@ -33,11 +29,10 @@ public final class Arena extends org.bukkit.plugin.java.JavaPlugin implements Li
         Ready state=readyUntil.get(id);
         return state!=null&&state.until()>System.currentTimeMillis()&&state.group().equals(team(id));
     }
-    private String groupName(String id){return provider==null?id:provider.name(id);}
-    private String groupMode(){return provider==null?"team":provider.namespace();}
+    private String groupName(String id){return provider.name(id);}
+    private String groupMode(){return provider.namespace();}
     private Set<UUID> lineup(Player leader){
         String group=team(leader.getUniqueId());
-        if(provider==null)return roster(group);
         Set<UUID> result=new LinkedHashSet<>();
         result.add(leader.getUniqueId());
         for(UUID id:roster(group)){
@@ -139,82 +134,6 @@ public final class Arena extends org.bukkit.plugin.java.JavaPlugin implements Li
     private void later(Player p,Runnable action){
         Bukkit.getScheduler().runTask(this,()->{if(p.isOnline()&&!sides.containsKey(p.getUniqueId()))action.run();});
     }
-    private void dispatch(Player p,String command){
-        later(p,()->{p.closeInventory();p.performCommand("duels:"+command);});
-    }
-    private void prompt(Player p,String command,String question){
-        later(p,()->{
-            p.closeInventory();p.sendMessage(question+" Type cancel to stop.");
-            ChatPrompt.ask(this,p,input->{
-                if(input!=null && !input.isBlank() && !sides.containsKey(p.getUniqueId()))
-                    p.performCommand("duels:"+command+" "+input.strip());
-            });
-        });
-    }
-    private void menu(Player p,String group){
-        if(provider!=null){providerMenu(p,group);return;}
-        UUID id=p.getUniqueId();
-        var gui=new SchiggyGui(Component.text(group==null?"Teams":"Team | "+group),group==null?3:6);
-        if(group==null){
-            gui.set(11,ItemBuilder.of(Material.WRITABLE_BOOK).name("<aqua>Create a team").lore("<gray>Choose a name in chat").build(),
-                e->prompt(p,"team create","Enter a team name (2-16 characters)."));
-            Invite invite=invites.get(id);
-            if(invite!=null && invite.expires()>System.currentTimeMillis())
-                gui.set(15,ItemBuilder.of(Material.LIME_DYE).name("<green>Join "+invite.team()).build(),e->dispatch(p,"team join "+invite.team()));
-            else gui.set(15,ItemBuilder.of(Material.PAPER).name("<gray>No invitations").build());
-        }else{
-            boolean leader=captain(p,group);
-            var members=roster(group);
-            gui.set(4,ItemBuilder.of(Material.NETHER_STAR).name("<aqua>"+group).lore("<gold>"+rating("elo."+groupMode()+"."+group)+" Elo",
-                "<gray>"+members.size()+" members","<gray>Click for duel rankings").build(),e->dispatch(p,"duel top"));
-            int slot=9;
-            for(UUID member:members){
-                if(slot>=27)break;
-                var account=Bukkit.getOfflinePlayer(member);
-                String name=Objects.toString(account.getName(),"Member");
-                boolean lead=member.toString().equals(data.getString("teams."+group+".captain"));
-                boolean manage=leader&&!member.equals(id);
-                gui.set(slot++,ItemBuilder.head(account).name((lead?"<gold>":"<aqua>")+name)
-                    .lore(lead?"<gold>Captain":"<gray>Member",account.isOnline()?"<green>Online":"<gray>Offline",
-                        manage?"<gray>Click to manage":"<gray>Team roster").build(),
-                    e->{if(manage)later(p,()->memberMenu(p,group,member,name));});
-            }
-            gui.set(29,ItemBuilder.of(Material.COMPASS).name("<aqua>Team home").lore("<gray>Travel to your meeting point").build(),e->dispatch(p,"team home"));
-            gui.set(31,ItemBuilder.of(Material.FEATHER).name("<aqua>Team chat").lore("<gray>/tc <message>").build(),e->prompt(p,"teamchat","Enter your team message."));
-            gui.set(33,ItemBuilder.of(Material.SHIELD).name("<green>Ready for a duel").build(),e->dispatch(p,"duel ready"));
-            if(leader){
-                gui.set(38,ItemBuilder.of(Material.OAK_SIGN).name("<green>Invite player").build(),e->prompt(p,"team invite","Enter a player name."));
-                gui.set(40,ItemBuilder.of(Material.LODESTONE).name("<yellow>Set team home here").build(),e->dispatch(p,"team sethome"));
-            }
-            gui.set(51,ItemBuilder.of(Material.BARRIER).name("<red>Leave team").lore("<gray>Shift-click to confirm").build(),e->{if(e.isShiftClick())dispatch(p,"team leave");});
-        }
-        gui.open(p);
-    }
-    private void memberMenu(Player p,String group,UUID member,String name){
-        if(!captain(p,group)||!group.equals(team(member)))return;
-        var gui=new SchiggyGui(Component.text("Manage | "+name),3);
-        gui.set(11,ItemBuilder.of(Material.GOLDEN_HELMET).name("<gold>Transfer captain role").lore("<gray>Shift-click to confirm").build(),
-            e->{if(e.isShiftClick())dispatch(p,"team promote "+member);});
-        gui.set(13,ItemBuilder.of(Material.ARROW).name("<gray>Back").build(),e->dispatch(p,"team"));
-        gui.set(15,ItemBuilder.of(Material.RED_DYE).name("<red>Remove from team").lore("<gray>Shift-click to confirm").build(),
-            e->{if(e.isShiftClick())dispatch(p,"team kick "+member);});
-        gui.open(p);
-    }
-    private void chat(Player p,String message){
-        if(provider!=null){
-            if(groupMode().equals("skteam"))p.sendMessage("Use /skteam:team chat to toggle team chat.");
-            else p.performCommand(provider.chatCommand()+" "+message);
-            return;
-        }
-        String group=team(p.getUniqueId());
-        require(group!=null,"Join a team first.");
-        require(!message.isBlank(),"Use /tc <message>.");
-        Component line=Component.text("[Team] "+p.getName()+" | ",net.kyori.adventure.text.format.NamedTextColor.AQUA)
-            .append(Component.text(message,net.kyori.adventure.text.format.NamedTextColor.WHITE));
-        for(UUID member:roster(group)){Player target=Bukkit.getPlayer(member);if(target!=null)target.sendMessage(line);}
-    }
-
-
     public void onEnable(){
         var sk=Bukkit.getPluginManager().getPlugin("SKTeam");
         var plugin=Bukkit.getPluginManager().getPlugin("ClanSystem");
@@ -224,9 +143,8 @@ public final class Arena extends org.bukkit.plugin.java.JavaPlugin implements Li
         }else if(plugin!=null&&plugin.isEnabled()&&getConfig().getBoolean("use-clansystem",true)){
             provider=new ClanHook(plugin);
             getLogger().info("Using HanneZHD ClanSystem for team duels.");
-        }else getLogger().info("Using built-in teams.");
+        }else getLogger().info("Solo mode enabled. No external team plugin selected.");
         Bukkit.getPluginManager().registerEvents(new GuiListener(),this);
-        Bukkit.getPluginManager().registerEvents(new de.fightyfinn.duels.util.ChatPrompt.ChatListener(),this);
         saveDefaultConfig();readBounds();
         file=new File(getDataFolder(),"players.yml");
         data=YamlConfiguration.loadConfiguration(file);
@@ -234,94 +152,26 @@ public final class Arena extends org.bukkit.plugin.java.JavaPlugin implements Li
         Bukkit.getScheduler().runTaskTimer(this,()->{
             long now=System.currentTimeMillis();
             challenges.values().removeIf(i->i.expires()<now);
-            invites.values().removeIf(i->i.expires()<now);
             if(!sides.isEmpty() && now>=deadline) finish(-1);
             tickQueue();
         },20,20);
     }
     private void save(){try{data.save(file);}catch(IOException e){getLogger().severe(e.toString());}}
-    private String team(UUID id){return provider!=null?provider.team(id):data.getString("members."+id);}
-    private boolean captain(Player p,String name){return provider!=null?provider.captain(p.getUniqueId(),name):name!=null && p.getUniqueId().toString().equals(data.getString("teams."+name+".captain"));}
-    private Set<UUID> roster(String team){
-        if(provider!=null)return provider.members(team);
-        Set<UUID> ids=new LinkedHashSet<>();
-        var section=data.getConfigurationSection("members");
-        if(section!=null) for(String key:section.getKeys(false)) if(team.equals(section.getString(key))) ids.add(UUID.fromString(key));
-        return ids;
-    }
+    private String team(UUID id){return provider==null?null:provider.team(id);}
+    private boolean captain(Player p,String name){return provider!=null && name!=null && provider.captain(p.getUniqueId(),name);}
+    private Set<UUID> roster(String team){return provider.members(team);}
     private long expiry(){return System.currentTimeMillis()+1000L*Math.clamp(getConfig().getInt("invite-seconds"),5,600);}
     public boolean onCommand(CommandSender sender,Command command,String label,String[] args){
         if(!(sender instanceof Player p)){sender.sendMessage("Players only.");return true;}
         String action=args.length==0?"help":args[0].toLowerCase(Locale.ROOT);
         String arg=args.length>1?args[1]:"";
         try{
-            if(command.getName().equals("team")&&groupMode().equals("skteam")){
-                p.performCommand(provider.menuCommand()+(args.length==0?"":" "+String.join(" ",args)));
-                return true;
-            }
             if(command.getName().equals("area"))area(p,action);
-            else if(command.getName().equals("teamchat"))chat(p,String.join(" ",args));
-            else if(command.getName().equals("team")&&action.equals("chat"))chat(p,String.join(" ",Arrays.copyOfRange(args,1,args.length)));
-            else if(command.getName().equals("team")) teams(p,action,arg);
             else duels(p,action,arg);
         }catch(IllegalArgumentException ex){p.sendMessage(ex.getMessage());}
         return true;
     }
     private void require(boolean ok,String message){if(!ok) throw new IllegalArgumentException(message);}
-    private void teams(Player p,String action,String arg){
-        if(provider!=null){menu(p,team(p.getUniqueId()));return;}
-        UUID id=p.getUniqueId();String group=team(id);
-        require(!sides.containsKey(id),"Finish your match first.");
-        switch(action){
-            case "help","menu","list" -> menu(p,group);
-            case "sethome" -> {
-                require(captain(p,group),"Only the captain can set a team home.");
-                data.set("teams."+group+".home",p.getLocation());save();p.sendMessage("Team home saved.");
-            }
-            case "home" -> {
-                Location home=data.getLocation("teams."+group+".home");
-                require(group!=null&&home!=null&&home.isWorldLoaded(),"Ask your captain to set a team home first.");
-                WarmupTeleport.start(this,p,home,Math.clamp(getConfig().getInt("home-delay",3),1,30),true,false,
-                    left->p.sendActionBar(Component.text("Team home in "+left+"s")),
-                    result->p.sendMessage(result==WarmupTeleport.Result.SUCCESS?"Welcome home!":"Teleport cancelled: "+result.name().toLowerCase(Locale.ROOT)));
-            }
-            case "kick","promote" -> {
-                require(captain(p,group),"Only the captain can manage members.");
-                UUID member=roster(group).stream().filter(u->u.toString().equals(arg)||arg.equalsIgnoreCase(Bukkit.getOfflinePlayer(u).getName())).findFirst().orElse(null);
-                require(member!=null&&!member.equals(id)&&!sides.containsKey(member),"Choose another available team member.");
-                if(action.equals("kick")){
-                    data.set("members."+member,null);readyUntil.remove(member);
-                }else data.set("teams."+group+".captain",member.toString());
-                save();p.sendMessage("Team updated.");
-                Player other=Bukkit.getPlayer(member);
-                if(other!=null)other.sendMessage(action.equals("kick")?"You were removed from "+group:"You now lead "+group);
-            }
-            case "create" -> {
-                String name=arg.toLowerCase(Locale.ROOT);
-                require(group==null && name.matches("[a-z0-9_]{2,16}") && !data.contains("teams."+name),"Choose an unused team name (2-16 characters) while teamless.");
-                data.set("teams."+name+".captain",id.toString());data.set("members."+id,name);save();p.sendMessage("Created team "+name);
-            }
-            case "invite" -> {
-                Player other=Bukkit.getPlayerExact(arg);
-                require(captain(p,group)&&other!=null&&team(other.getUniqueId())==null,"Invite an online teamless player as captain.");
-                invites.put(other.getUniqueId(),new Invite(group,expiry()));other.sendMessage("Join "+group+" with /team join");p.sendMessage("Invitation sent.");
-            }
-            case "join" -> {
-                Invite invitation=invites.remove(id);
-                require(group==null&&invitation!=null&&invitation.expires()>System.currentTimeMillis(),"No valid invitation.");
-                String name=invitation.team();require(arg.isEmpty()||arg.equals(name),"Invitation changed. Reopen /team.");
-                require(data.contains("teams."+name)&&roster(name).size()<Math.clamp(getConfig().getInt("max-team-size"),2,16),"Team unavailable or full.");
-                data.set("members."+id,name);save();p.sendMessage("Joined "+name);
-            }
-            case "leave" -> {
-                require(group!=null,"You have no team.");
-                require(!captain(p,group)||roster(group).size()==1,"Other members must leave before the captain.");
-                if(captain(p,group)){data.set("teams."+group,null); invites.values().removeIf(i->i.team().equals(group));}
-                readyUntil.remove(id);data.set("members."+id,null);save();p.sendMessage("Left "+group);
-            }
-            default -> p.sendMessage("Team: "+Objects.toString(group,"none")+" | /team create <name>, invite <player>, join, leave");
-        }
-    }
     private void button(SchiggyGui gui, int slot, ItemStack icon, Player p, Runnable run) {
         gui.set(slot,icon,event -> later(p,()->{
             if(p.getOpenInventory().getTopInventory().getHolder()!=gui)return;
@@ -393,7 +243,7 @@ public final class Arena extends org.bukkit.plugin.java.JavaPlugin implements Li
             "<yellow>Waiting for setup":sides.isEmpty()?"<green>Available":"<red>Match in progress";
         gui.set(4,ItemBuilder.head(p).name("<aqua><bold>"+p.getName()).lore(
             "<gray>Solo Elo  <white>"+rating("elo.solo."+id),
-            group==null?"<gray>No team":"<gray>"+groupName(group)+" Elo  <white>"+rating("elo."+groupMode()+"."+group),
+            provider==null?"<gray>Solo ranked":group==null?"<gray>No team":"<gray>"+groupName(group)+" Elo  <white>"+rating("elo."+groupMode()+"."+group),
             "<gray>Arena  "+status).build());
         boolean queued=queue.contains(id);
         button(gui,11,ItemBuilder.of(queued?Material.RED_DYE:Material.DIAMOND_SWORD)
@@ -403,9 +253,9 @@ public final class Arena extends org.bukkit.plugin.java.JavaPlugin implements Li
                     if(!queued){joinQueue(p);return;}
                     duels(p,"leave","");lobby(p);
                 });
-        button(gui,20,ItemBuilder.of(Material.CROSSBOW).name("<aqua>Direct challenge")
+        button(gui,provider==null?15:20,ItemBuilder.of(Material.CROSSBOW).name("<aqua>Direct challenge")
             .lore("<gray>Choose a specific opponent").build(),p,()->opponents(p,false,0));
-        button(gui,15,ItemBuilder.of(Material.SHIELD).name("<gold><bold>Team duel")
+        if(provider!=null)button(gui,15,ItemBuilder.of(Material.SHIELD).name("<gold><bold>Team duel")
             .lore("<gray>Equal teams of 2 or more","<gray>Captains challenge each other","","<yellow>Browse teams").build(),p,()->opponents(p,true,0));
         var request=challenges.get(id);
         Player host=request==null?null:Bukkit.getPlayer(request.host());
@@ -414,14 +264,16 @@ public final class Arena extends org.bukkit.plugin.java.JavaPlugin implements Li
                 .lore("<white>"+host.getName()+"  <gray>•  "+(request.teams()?"Team":"Solo"),
                     "<yellow>Review challenge").build(),p,()->review(p,request));
         }else button(gui,13,ItemBuilder.of(Material.BOOK).name("<gray>No challenges").lore("<yellow>Click to refresh").build(),p,()->lobby(p));
-        button(gui,29,ItemBuilder.of(Material.GOLDEN_HELMET).name("<gold>Leaderboard").lore("<gray>Top 10 solo and team Elo").build(),p,()->rankings(p,false));
-        button(gui,31,ItemBuilder.of(Material.WHITE_BANNER).name(groupMode().equals("clan")?"<aqua>My clan":"<aqua>My team").lore(provider==null?"<gray>Members, invites and team home":"<gray>Members and ready status").build(),p,()->menu(p,team(id)));
-        boolean ready=ready(id);
-        button(gui,33,ItemBuilder.of(ready?Material.LIME_DYE:Material.GRAY_DYE).name(ready?"<green>Ready":"<yellow>Ready up")
-            .lore("<gray>For team members","<yellow>"+(ready?"Click to cancel":"Click to join your captain")).build(),p,()->{
-                if(ready) readyUntil.remove(id); else duels(p,"ready","");
-                lobby(p);
-            });
+        button(gui,provider==null?31:29,ItemBuilder.of(Material.GOLDEN_HELMET).name("<gold>Leaderboard").lore(provider==null?"<gray>Top 10 solo Elo":"<gray>Top 10 solo and team Elo").build(),p,()->rankings(p,false));
+        if(provider!=null){
+            button(gui,31,ItemBuilder.of(Material.WHITE_BANNER).name(groupMode().equals("clan")?"<aqua>My clan":"<aqua>My team").lore("<gray>Members and ready status").build(),p,()->providerMenu(p,team(id)));
+            boolean ready=ready(id);
+            button(gui,33,ItemBuilder.of(ready?Material.LIME_DYE:Material.GRAY_DYE).name(ready?"<green>Ready":"<yellow>Ready up")
+                .lore("<gray>For team members","<yellow>"+(ready?"Click to cancel":"Click to join your captain")).build(),p,()->{
+                    if(ready) readyUntil.remove(id); else duels(p,"ready","");
+                    lobby(p);
+                });
+        }
         button(gui,40,ItemBuilder.of(Material.BARRIER).name("<red>Close").build(),p,p::closeInventory);
         gui.open(p);
     }
@@ -480,10 +332,13 @@ public final class Arena extends org.bukkit.plugin.java.JavaPlugin implements Li
             }
         }
         button(gui,30,ItemBuilder.of(Material.ARROW).name("<gray>Back").build(),p,()->lobby(p));
-        button(gui,32,ItemBuilder.of(teams?Material.DIAMOND_SWORD:Material.SHIELD).name(teams?"<aqua>Solo rankings":"<gold>Team rankings").build(),p,()->rankings(p,!teams));
+        if(provider!=null)button(gui,32,ItemBuilder.of(teams?Material.DIAMOND_SWORD:Material.SHIELD).name(teams?"<aqua>Solo rankings":"<gold>Team rankings").build(),p,()->rankings(p,!teams));
         gui.open(p);
     }
     private void duels(Player p,String action,String arg){
+        if(provider==null&&(action.equals("team")||action.equals("ready")||(action.equals("top")&&arg.equalsIgnoreCase("team")))){
+            p.sendMessage("Team duels require SKTeam or ClanSystem.");return;
+        }
         if(action.equals("help")||action.equals("menu")){lobby(p);return;}
         if(action.equals("decline")){
             Challenge c=challenges.remove(p.getUniqueId());
@@ -525,7 +380,7 @@ public final class Arena extends org.bukkit.plugin.java.JavaPlugin implements Li
             if(challenge.teams())require(Objects.equals(challenge.from(),team(host.getUniqueId()))&&Objects.equals(challenge.to(),team(id)),"Teams changed. Send a new challenge.");
               start(host,p,challenge.teams());challenges.remove(id);return;
         }
-        p.sendMessage("/duel solo <player>, team <captain>, accept, leave, stats, top");
+        lobby(p);
     }
     private int rating(String key){return data.getInt(key,getConfig().getInt("starting-elo",1000));}
     private void start(Player a,Player b,boolean teams){

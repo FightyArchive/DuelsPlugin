@@ -24,7 +24,6 @@ final class SKTeamHook implements TeamProvider {
 
     public String namespace(){return "skteam";}
     public String menuCommand(){return "skteam:team";}
-    public String chatCommand(){return "skteam:team chat";}
 
     // A recreated team with the same name must not inherit the previous team's rating.
     private String key(Team team) {

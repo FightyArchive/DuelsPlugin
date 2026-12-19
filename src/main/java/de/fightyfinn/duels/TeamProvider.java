@@ -11,5 +11,4 @@ interface TeamProvider {
     String name(String id);
     Set<UUID> members(String id);
     String menuCommand();
-    String chatCommand();
 }

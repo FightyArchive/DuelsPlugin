@@ -1,10 +1,8 @@
 starting-elo: 1000
 elo-k: 32
-max-team-size: 4
 invite-seconds: 60
 match-minutes: 10
-home-delay: 3
 
 use-clansystem: true
-# Auto priority: SKTeam, ClanSystem, built-in teams.
+# Auto priority: SKTeam, ClanSystem, solo only.
 use-skteam: true
